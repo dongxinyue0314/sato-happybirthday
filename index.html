@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>慧ちゃん、お誕生日おめでとう！</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #E54B35; /* Match illustration red */
+            --text-color: #333;
+            --accent-color: #FFD700;
+            --slot-bg: rgba(255, 255, 255, 0.2);
+            --slot-border: rgba(255, 255, 255, 0.5);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* Critical for drag & drop */
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Zen Maru Gothic', sans-serif;
+            background-color: var(--bg-color);
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Overlay pattern to make text readable if image is busy */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle, rgba(229, 75, 53, 0.8) 0%, rgba(229, 75, 53, 0.95) 100%);
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Header / Slots Area */
+        .header {
+            margin-top: 40px;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(5px);
+            border-radius: 16px;
+            border: 2px dashed var(--slot-border);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            max-width: 90%;
+            z-index: 10;
+            transition: all 0.3s ease;
+        }
+
+        .header.completed {
+            border-color: #fff;
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.05);
+        }
+
+        .slot {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: var(--slot-bg);
+            border: 1px solid var(--slot-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            color: rgba(255, 255, 255, 0.3);
+            font-weight: bold;
+        }
+
+        .slot.filled {
+            background: #fff;
+            color: var(--bg-color);
+            border-color: #fff;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Draggable Items */
+        .draggable-item {
+            position: absolute;
+            width: 44px;
+            height: 44px;
+            background: #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: bold;
+            color: var(--bg-color);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            cursor: grab;
+            z-index: 20;
+            border: 2px solid #fff;
+            transition: transform 0.1s;
+        }
+
+        .draggable-item:active {
+            cursor: grabbing;
+            transform: scale(1.2);
+            z-index: 100;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+        }
+
+        /* Envelope */
+        .envelope-container {
+            position: absolute;
+            bottom: 20%;
+            width: 280px;
+            height: 180px;
+            perspective: 1000px;
+            z-index: 5;
+            transition: transform 0.5s ease;
+        }
+
+        .envelope {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+        }
+
+        .envelope-body {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 100%;
+            background: #c0392b;
+            border-radius: 0 0 10px 10px;
+            z-index: 10;
+            overflow: hidden;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+        
+        /* Decorative pattern on envelope */
+        .envelope-pattern {
+            position: absolute;
+            inset: 0;
+            opacity: 0.1;
+            background-image: repeating-linear-gradient(45deg, transparent, transparent 10px, #000 10px, #000 20px);
+        }
+
+        .envelope-flap {
+            position: absolute;
+            top: 0;
+            width: 100%;
+            height: 50%;
+            background: #e74c3c;
+            transform-origin: top;
+            z-index: 20;
+            clip-path: polygon(0 0, 50% 100%, 100% 0);
+            transition: transform 0.6s ease-in-out, z-index 0.6s step-end;
+            border-top: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .envelope.open .envelope-flap {
+            transform: rotateX(180deg);
+            z-index: 0;
+        }
+
+        .envelope-front {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 15;
+            pointer-events: none;
+            background: linear-gradient(to top right, #c0392b 50%, transparent 50%), 
+                        linear-gradient(to top left, #c0392b 50%, transparent 50%);
+        }
+
+        .seal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px;
+            height: 40px;
+            background: #f1c40f;
+            border-radius: 50%;
+            z-index: 25;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            color: #d35400;
+            font-weight: bold;
+            transition: opacity 0.3s;
+        }
+
+        .envelope.open .seal {
+            opacity: 0;
+        }
+
+        /* Letter Modal */
+        #letter-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(5px);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        #letter-modal.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .letter-paper {
+            width: 90%;
+            max-width: 500px;
+            height: 80vh;
+            background: #fdf6e3;
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transform: translateY(50px);
+            transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        #letter-modal.visible .letter-paper {
+            transform: translateY(0);
+        }
+
+        .letter-header {
+            height: 60px;
+            background: #c0392b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 1.2rem;
+            letter-spacing: 0.1em;
+            flex-shrink: 0;
+        }
+
+        .letter-content {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto;
+            font-size: 1rem;
+            line-height: 1.8;
+            color: #4a4a4a;
+            white-space: pre-wrap;
+            -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
+        }
+
+        /* Custom Scrollbar */
+        .letter-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        .letter-content::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.05);
+        }
+        .letter-content::-webkit-scrollbar-thumb {
+            background: rgba(192, 57, 43, 0.3);
+            border-radius: 10px;
+        }
+
+        .close-hint {
+            text-align: center;
+            padding: 20px;
+            opacity: 0.5;
+            font-size: 0.8rem;
+        }
+        
+        .close-hint::after {
+            content: '';
+            display: block;
+            width: 40px;
+            height: 4px;
+            background: #ccc;
+            margin: 10px auto 0;
+            border-radius: 2px;
+        }
+
+    </style>
+</head>
+<body>
+    <!-- Background Image Placeholder -->
+    <div class="overlay"></div>
+
+    <div id="game-container">
+        <!-- Drop Zones -->
+        <div class="header" id="slots-container">
+            <!-- Slots will be generated by JS -->
+        </div>
+
+        <!-- Envelope -->
+        <div class="envelope-container" id="envelope-container">
+            <div class="envelope" id="envelope">
+                <div class="envelope-flap"></div>
+                <div class="envelope-body">
+                    <div class="envelope-pattern"></div>
+                </div>
+                <div class="envelope-front"></div>
+                <div class="seal">Open</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Letter Modal -->
+    <div id="letter-modal">
+        <div class="letter-paper">
+            <div class="letter-header">To 慧ちゃん</div>
+            <div class="letter-content" id="letter-text">
+                <!-- Content injected by JS -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // CONFIGURATION
+        // ==========================================
+        
+        // PASTE YOUR BASE64 IMAGE HERE
+        // Example: const myIllustration = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...";
+        const myIllustration = "PASTE_YOUR_BASE64_HERE"; 
+
+        const TARGET_PHRASE = "慧ちゃん、誕生日おめでとう！";
+        const LETTER_BODY = `慧ちゃん、お誕生日おめでとう！
+お誕生日じゃない毎日も、ずっと幸せでありますように。
+
+大学院で慧ちゃんに出会えたこと、本当に幸運だったと思っています。このご縁をとても大切に思っているし、慧ちゃんと友達になれたことが本当に本当に嬉しいです。卒業してからも、これからもずっと一緒に遊べたらいいな。
+
+慧ちゃんの印象を一言で表すなら、きっと「純粋」。とても清らかで、誠実な人。その大切な魅力を、もしかしたら慧ちゃん自身はあまり意識していないかもしれないけれど、私はその部分にとても惹かれています。
+慧ちゃんはずっと女子校で過ごしてきたんだよね？もしかしたらそれもあるのかな。私は慧ちゃんから、「男性社会のまなざし」によって形づくられていない、“自分自身”としての主体性のようなものを感じています。
+
+この前うちに来たとき、源源が「選ばれる女性」という話をしていたよね。慧ちゃんが言っていたように、女性が“選ばれる側の客体”として扱われるのはどこか不思議で違和感がある。でも実際の恋愛の多くはそういう構造になっていて、長く見られ続けることで、女性は「自分が誰かを愛すること」よりも「男性に選ばれて認められること」を求めてしまいがちだと思う。
+私の初恋は正直とてもつらくて、たった三か月だったのに、ほとんどすべての自信を失ってしまった。恋愛への不安感から抜け出すまでに、長い時間がかかった。こんな話をすると少し悲観的に聞こえるかもしれないけれど、私は絶対に、慧ちゃんがそんな理由で迷ったり傷ついたりしてほしくない。
+
+慧ちゃんの可愛さ、人に対してとても細やかで優しいところ、冗談を言うときのユーモアや面白さ……本当に本当に素敵な人です。もし将来慧ちゃんと恋愛できる人がいるなら、その人は前世で日本を救うレベルの大善行を積んだに違いないくらい、幸運だと思います。
+もしこれから恋愛をして、どんな小さなことでも悩むことがあったら、必ず私やほかの友達、家族に相談してね。私たちはいつでも味方です。
+とにかく、家族愛や友情、そしてペットとの愛情も、恋愛と同じくらい大切だと私は思っています。慧ちゃんが好きな人と出会って、幸せな恋愛ができますように。でももしひどい人だったら、本気で許さないからね。
+
+そういえば、慧ちゃんって『スキップとローファー』の結月に、内面のどこかが少し似ている気がする。ドラマを避けて、友達との時間を楽しみながらも、それを誰かに押しつけず、問題には理性的に向き合うところ。私はそういう慧ちゃんが本当に好きです。
+
+もう何を書いているのかわからなくなってきたけれど、とにかく慧ちゃんが毎日笑顔で、幸せでありますように。
+大大吉！
+慧ちゃんに出会えたこと、友達になれたことは、私にとって特別な幸せです。25年前の2月23日に生まれてきてくれた小さな慧ちゃんに、心からありがとう。
+
+今はまだ翻訳に頼って書いているけれど、いつか日本語がもっと上達して、これと同じくらいの気持ちを直接自分の言葉で伝えられるようになります。
+
+改めて、お誕生日おめでとう！
+
+陳沁玥（えっちゃん）`;
+
+        // ==========================================
+        // INITIALIZATION
+        // ==========================================
+
+        const container = document.getElementById('game-container');
+        const slotsContainer = document.getElementById('slots-container');
+        const letterText = document.getElementById('letter-text');
+        
+        // Set background if provided
+        if (myIllustration && myIllustration !== "PASTE_YOUR_BASE64_HERE") {
+            document.body.style.backgroundImage = `url('${myIllustration}')`;
+        }
+
+        // Set letter content
+        letterText.textContent = LETTER_BODY;
+        // Add footer hint
+        const hint = document.createElement('div');
+        hint.className = 'close-hint';
+        letterText.appendChild(hint);
+
+        // State
+        const chars = TARGET_PHRASE.split('');
+        let placedCount = 0;
+        const items = [];
+        const slots = [];
+
+        // Create Slots
+        chars.forEach((char, index) => {
+            const slot = document.createElement('div');
+            slot.className = 'slot';
+            slot.dataset.index = index;
+            slot.dataset.char = char;
+            slot.textContent = char; // Show hint faintly
+            slotsContainer.appendChild(slot);
+            slots.push({
+                element: slot,
+                x: 0,
+                y: 0,
+                filled: false
+            });
+        });
+
+        // Create Draggable Items
+        chars.forEach((char, index) => {
+            const item = document.createElement('div');
+            item.className = 'draggable-item';
+            item.textContent = char;
+            item.dataset.id = index;
+            
+            // Random Position (avoid top area)
+            const x = (Math.random() * 0.8 + 0.1) * (window.innerWidth - 60);
+            const y = (Math.random() * 0.4 + 0.5) * (window.innerHeight - 100);
+            const rotation = Math.random() * 40 - 20;
+
+            item.style.left = x + 'px';
+            item.style.top = y + 'px';
+            item.style.transform = `rotate(${rotation}deg)`;
+
+            container.appendChild(item);
+            items.push({
+                element: item,
+                id: index,
+                initialX: x,
+                initialY: y,
+                currentX: x,
+                currentY: y,
+                rotation: rotation,
+                isPlaced: false
+            });
+        });
+
+        // Update slot positions on resize
+        function updateSlotPositions() {
+            slots.forEach(slot => {
+                const rect = slot.element.getBoundingClientRect();
+                slot.x = rect.left + rect.width / 2;
+                slot.y = rect.top + rect.height / 2;
+            });
+        }
+        
+        // Call once and on resize
+        setTimeout(updateSlotPositions, 100);
+        window.addEventListener('resize', updateSlotPositions);
+
+        // ==========================================
+        // DRAG & DROP LOGIC
+        // ==========================================
+
+        let activeItem = null;
+        let activeItemOffset = { x: 0, y: 0 };
+
+        function onStart(e) {
+            // Handle both touch and mouse
+            const target = e.target.closest('.draggable-item');
+            if (!target) return;
+
+            const item = items.find(i => i.element === target);
+            if (!item || item.isPlaced) return;
+            
+            activeItem = item;
+            
+            const clientX = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
+            const clientY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+            
+            activeItemOffset.x = clientX - activeItem.currentX;
+            activeItemOffset.y = clientY - activeItem.currentY;
+            
+            activeItem.element.style.zIndex = 100;
+            activeItem.element.style.transform = `scale(1.2) rotate(0deg)`;
+            activeItem.element.style.transition = 'none';
+            
+            e.preventDefault(); // Prevent scrolling
+        }
+
+        function onMove(e) {
+            if (!activeItem) return;
+            e.preventDefault();
+            
+            const clientX = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
+            const clientY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+            
+            activeItem.currentX = clientX - activeItemOffset.x;
+            activeItem.currentY = clientY - activeItemOffset.y;
+            
+            activeItem.element.style.left = activeItem.currentX + 'px';
+            activeItem.element.style.top = activeItem.currentY + 'px';
+        }
+
+        function onEnd(e) {
+            if (!activeItem) return;
+            
+            // Check drop
+            const slot = slots[activeItem.id]; // 1-to-1 mapping based on index
+            
+            // Get slot center
+            const rect = slot.element.getBoundingClientRect();
+            const slotX = rect.left + rect.width/2;
+            const slotY = rect.top + rect.height/2;
+            
+            // Get item center
+            const itemRect = activeItem.element.getBoundingClientRect();
+            const itemX = itemRect.left + itemRect.width/2;
+            const itemY = itemRect.top + itemRect.height/2;
+            
+            const dist = Math.hypot(itemX - slotX, itemY - slotY);
+            
+            if (dist < 50) {
+                // Snap
+                snapToSlot(activeItem, slot);
+            } else {
+                // Return visual style
+                activeItem.element.style.zIndex = 20;
+                activeItem.element.style.transform = `rotate(${activeItem.rotation}deg)`;
+                activeItem.element.style.transition = 'transform 0.2s';
+            }
+            
+            activeItem = null;
+        }
+
+        // Attach global listeners
+        document.addEventListener('mousedown', onStart);
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onEnd);
+
+        document.addEventListener('touchstart', onStart, { passive: false });
+        document.addEventListener('touchmove', onMove, { passive: false });
+        document.addEventListener('touchend', onEnd);
+
+
+        function snapToSlot(item, slot) {
+            // Visual update
+            item.isPlaced = true;
+            item.element.remove(); // Remove draggable
+            
+            slot.element.classList.add('filled');
+            slot.filled = true;
+
+            // Confetti for single letter
+            confetti({
+                particleCount: 10,
+                spread: 30,
+                origin: { x: slot.x / window.innerWidth, y: slot.y / window.innerHeight },
+                colors: ['#FFD700', '#FF69B4'],
+                disableForReducedMotion: true
+            });
+
+            placedCount++;
+            checkCompletion();
+        }
+
+        function checkCompletion() {
+            if (placedCount === chars.length) {
+                document.getElementById('slots-container').classList.add('completed');
+                setTimeout(openEnvelope, 500);
+            }
+        }
+
+        function openEnvelope() {
+            // Big Confetti
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#ff9a9e', '#fad0c4', '#ffecd2']
+            });
+
+            const envelope = document.getElementById('envelope');
+            envelope.classList.add('open');
+
+            setTimeout(() => {
+                document.getElementById('letter-modal').classList.add('visible');
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
